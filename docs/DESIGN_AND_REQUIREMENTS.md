@@ -197,7 +197,7 @@ Relative luminance and contrast ratios against the primary background `#282c34` 
 - **Documentation:**
   - `README.md` with Terminal.app screenshots, palette table, simplified Homebrew + `git clone` installation instructions (with collapsed alternative-loader details for native `promptinit`, Oh My Zsh, and plugin managers), and `zstyle` reference.
   - `CONTRIBUTING.md` and `.editorconfig` (release notes are published via GitHub Releases).
-- **Release Engineering:** Semantic Versioning (`v1.0.0`, etc.) via `.github/workflows/deploy.yml`, publishing `OneMonokai.terminal`, the release `.tar.gz`, and `SHA256SUMS.txt` on GitHub Releases and updating `Formula/one-monokai-terminal.rb` in `EndlessTrax/homebrew-tap`.
+- **Release Engineering:** Semantic Versioning (`v1.0.0`, etc.) via `.github/workflows/deploy.yml`, publishing `OneMonokai.terminal`, the release `.tar.gz`, and `SHA256SUMS.txt` on GitHub Releases and opening a pull request to update `Formula/one-monokai-terminal.rb` in `EndlessTrax/homebrew-tap`.
 
 ---
 
@@ -229,7 +229,7 @@ one-monokai-terminal/
 ├── .github/
 │   └── workflows/
 │       ├── ci.yml                       # macos-latest CI: plutil, deterministic build, Python tests, zsh -f suite
-│       └── deploy.yml                   # Tag release build, GitHub Release upload, and Homebrew tap update
+│       └── deploy.yml                   # Tag release build, GitHub Release upload, and Homebrew tap PR
 ├── docs/
 │   ├── DESIGN_AND_REQUIREMENTS.md       # This specification
 │   └── preview.png                      # Terminal.app & Zsh preview screenshot
@@ -421,7 +421,7 @@ In `zsh/extras/syntax-highlighting.zsh` (loaded only if the user sources it or e
   - `caveats` prints the `open` command for `OneMonokai.terminal` and the `.zshrc` snippet without automatically modifying user dotfiles or `Terminal.app` defaults.
   - `test do` verifies `plutil -lint` on `OneMonokai.terminal`, sourcing `one-monokai.zsh-theme`, and `promptinit` discovery.
 - **Release Workflow (`.github/workflows/deploy.yml`):**
-  - Triggered on `v*` tags pushed on `main`; builds/tests the profile, uploads `OneMonokai.terminal`, `one-monokai-terminal-<tag>.tar.gz`, and `SHA256SUMS.txt` to GitHub Releases (with generated release notes), and runs `update-homebrew-tap` on stable releases (using `HOMEBREW_TAP_TOKEN`) to commit and push `Formula/one-monokai-terminal.rb` to `EndlessTrax/homebrew-tap`.
+  - Triggered on `v*` tags pushed on `main`; builds/tests the profile, uploads `OneMonokai.terminal`, `one-monokai-terminal-<tag>.tar.gz`, and `SHA256SUMS.txt` to GitHub Releases (with generated release notes), and runs `update-homebrew-tap` on stable releases (using `HOMEBREW_TAP_TOKEN`) to open a pull request updating `Formula/one-monokai-terminal.rb` in `EndlessTrax/homebrew-tap` for human review.
 
 ---
 

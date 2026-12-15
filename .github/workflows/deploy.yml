@@ -106,7 +106,7 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
           if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
-            echo "Error: HOMEBREW_TAP_TOKEN secret is not set. Create a fine-grained PAT with Contents read/write access on EndlessTrax/homebrew-tap and add it as a repository secret." >&2
+            echo "Error: HOMEBREW_TAP_TOKEN secret is not set. Create a fine-grained PAT with Contents read/write and Pull requests read/write access on EndlessTrax/homebrew-tap and add it as a repository secret." >&2
             exit 1
           fi
 
@@ -120,8 +120,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: EndlessTrax/homebrew-tap
+          ref: main
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: tap
+          persist-credentials: true
 
       - name: Update Homebrew formula
         env:
@@ -137,17 +139,54 @@ jobs:
             --output tap/Formula/one-monokai-terminal.rb
           ruby -c tap/Formula/one-monokai-terminal.rb
 
-      - name: Commit and push formula update
+      - name: Open Homebrew tap pull request
         working-directory: tap
         env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_REPO: ${{ github.repository }}
+          TARBALL_SHA256: ${{ needs.release.outputs.tarball_sha256 }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/one-monokai-terminal.rb
-          if git diff --cached --quiet; then
-            echo "Formula is already up to date."
+          set -euo pipefail
+
+          if git diff --quiet -- Formula/one-monokai-terminal.rb && [[ -z "$(git status --porcelain --untracked-files=all -- Formula/one-monokai-terminal.rb)" ]]; then
+            echo "Formula/one-monokai-terminal.rb is already up to date."
             exit 0
           fi
-          git commit -m "one-monokai-terminal ${RELEASE_TAG#v}"
-          git push
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          BRANCH="chore/one-monokai-terminal-${RELEASE_TAG}"
+          git fetch --depth=1 origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" >/dev/null 2>&1 || true
+          git checkout -B "$BRANCH"
+          git add Formula/one-monokai-terminal.rb
+          git commit -m "chore(one-monokai-terminal): update formula to ${RELEASE_TAG}"
+
+          if git show-ref --verify --quiet "refs/remotes/origin/${BRANCH}"; then
+            EXPECTED_SHA="$(git rev-parse "refs/remotes/origin/${BRANCH}")"
+            git push --force-with-lease="refs/heads/${BRANCH}:${EXPECTED_SHA}" origin "$BRANCH"
+          else
+            git push origin "$BRANCH"
+          fi
+
+          PR_BODY_FILE="$(mktemp)"
+          trap 'rm -f "$PR_BODY_FILE"' EXIT
+          cat <<EOF > "$PR_BODY_FILE"
+          Automated formula update for \`${RELEASE_REPO}\` \`${RELEASE_TAG}\`.
+
+          - **Release:** https://github.com/${RELEASE_REPO}/releases/tag/${RELEASE_TAG}
+          - **Tarball SHA256:** \`${TARBALL_SHA256}\`
+          EOF
+
+          OPEN_PRS="$(gh pr list --repo EndlessTrax/homebrew-tap --head "$BRANCH" --state open --json number --jq 'length')"
+          if [[ "$OPEN_PRS" == "0" ]]; then
+            gh pr create \
+              --repo EndlessTrax/homebrew-tap \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore(one-monokai-terminal): update formula to ${RELEASE_TAG}" \
+              --body-file "$PR_BODY_FILE"
+          else
+            echo "Open PR already exists for ${BRANCH}; updated branch in place."
+          fi
