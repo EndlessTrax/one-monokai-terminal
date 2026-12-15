@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Lint Terminal.app profile
+        run: plutil -lint terminal/OneMonokai.terminal
+
+      - name: Verify deterministic Terminal.app build
+        run: |
+          swift scripts/build-terminal.swift \
+            --palette palette/one-monokai.json \
+            --output /tmp/OneMonokai.ci.terminal
+          plutil -lint /tmp/OneMonokai.ci.terminal
+          diff -u terminal/OneMonokai.terminal /tmp/OneMonokai.ci.terminal
+
+      - name: Run Python verification tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run Zsh prompt tests
+        run: ./tests/test_zsh_prompt.zsh

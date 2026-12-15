@@ -1,0 +1,45 @@
+{
+  "name": "One Monokai",
+  "id": "one-monokai",
+  "repository": "one-monokai-terminal",
+  "version": "1.0.0",
+  "upstream": {
+    "name": "vscode-one-monokai",
+    "author": "Joshua Azemoh",
+    "url": "https://github.com/azemoh/vscode-one-monokai",
+    "license": "MIT"
+  },
+  "colors": {
+    "BackgroundColor": "#282c34",
+    "TextColor": "#abb2bf",
+    "TextBoldColor": "#d7dae0",
+    "CursorColor": "#f8f8f0",
+    "SelectionColor": "#3e4451",
+    "ANSIBlackColor": "#2d3139",
+    "ANSIRedColor": "#e06c75",
+    "ANSIGreenColor": "#98c379",
+    "ANSIYellowColor": "#e5c07b",
+    "ANSIBlueColor": "#61afef",
+    "ANSIMagentaColor": "#c678dd",
+    "ANSICyanColor": "#56b6c2",
+    "ANSIWhiteColor": "#d7dae0",
+    "ANSIBrightBlackColor": "#7f848e",
+    "ANSIBrightRedColor": "#f44747",
+    "ANSIBrightGreenColor": "#98c379",
+    "ANSIBrightYellowColor": "#e5c07b",
+    "ANSIBrightBlueColor": "#61afef",
+    "ANSIBrightMagentaColor": "#c678dd",
+    "ANSIBrightCyanColor": "#56b6c2",
+    "ANSIBrightWhiteColor": "#d7dae0"
+  },
+  "syntaxReference": {
+    "keyword": "#e06c75",
+    "function": "#98c379",
+    "class": "#61afef",
+    "parameter": "#d19a66",
+    "string": "#e5c07b",
+    "constant": "#c678dd",
+    "operator": "#56b6c2",
+    "comment": "#7f848e"
+  }
+}

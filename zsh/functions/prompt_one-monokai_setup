@@ -1,0 +1,232 @@
+# One Monokai prompt theme for Zsh (promptinit-compatible).
+# Uses Terminal.app ANSI-16 color slots and psvar (no PROMPT_SUBST).
+
+prompt_one-monokai_help() {
+  cat <<'EOF'
+One Monokai Zsh Prompt Theme
+
+Usage:
+  autoload -Uz promptinit && promptinit
+  prompt one-monokai
+
+Configuration (set before loading the theme via zstyle):
+  zstyle ':prompt:one-monokai:*' symbol '❯'               # Prompt symbol (UTF-8 default)
+  zstyle ':prompt:one-monokai:*' ascii-only false         # Force ASCII '>', '.../', '+', '*'
+  zstyle ':prompt:one-monokai:*' dir-truncate-depth 3     # Path segments before ellipsis (0 = full)
+  zstyle ':prompt:one-monokai:*' git-dirty true           # Show staged (+) and unstaged (*) flags
+  zstyle ':prompt:one-monokai:*' show-rprompt true        # Show RPROMPT (duration + virtualenv)
+  zstyle ':prompt:one-monokai:*' cmd-duration-threshold 3 # Minimum seconds before showing duration
+  zstyle ':prompt:one-monokai:*' show-venv true           # Show active virtualenv / conda env
+  zstyle ':prompt:one-monokai:*' lscolors true            # Load LSCOLORS/LS_COLORS (plugin/theme)
+EOF
+}
+
+_one_monokai_format_duration() {
+  emulate -L zsh
+  local -F raw="${1:-0}"
+  local -i total_seconds="${raw%.*}"
+
+  if (( raw < 60 )); then
+    printf -v REPLY '%.1fs' "$raw"
+  elif (( total_seconds < 3600 )); then
+    local -i mins=$(( total_seconds / 60 ))
+    local -i secs=$(( total_seconds % 60 ))
+    REPLY="${mins}m ${secs}s"
+  else
+    local -i hours=$(( total_seconds / 3600 ))
+    local -i mins=$(( (total_seconds % 3600) / 60 ))
+    local -i secs=$(( total_seconds % 60 ))
+    REPLY="${hours}h ${mins}m ${secs}s"
+  fi
+}
+
+prompt_one-monokai_preexec() {
+  emulate -L zsh
+  if [[ -n "${EPOCHREALTIME:-}" ]]; then
+    typeset -g _one_monokai_cmd_start="$EPOCHREALTIME"
+  fi
+}
+
+prompt_one-monokai_precmd() {
+  emulate -L zsh
+
+  if [[ -n "${SSH_CONNECTION:-}" || "$EUID" -eq 0 ]]; then
+    psvar[1]="${(%):-%n@%m}"
+  else
+    psvar[1]=""
+  fi
+
+  vcs_info
+  psvar[2]="${vcs_info_msg_0_:-}"
+  psvar[3]="${vcs_info_msg_1_:-}"
+  psvar[4]="${vcs_info_msg_2_:-}"
+  psvar[7]="${vcs_info_msg_3_:-}"
+
+  if (( ${+_one_monokai_show_rprompt} && _one_monokai_show_rprompt )) && [[ -n "${_one_monokai_cmd_start:-}" ]]; then
+    if [[ -n "${EPOCHREALTIME:-}" ]]; then
+      local -F elapsed=$(( EPOCHREALTIME - _one_monokai_cmd_start ))
+      if (( elapsed >= ${_one_monokai_duration_threshold:-3} )); then
+        _one_monokai_format_duration "$elapsed"
+        psvar[5]="$REPLY"
+      else
+        psvar[5]=""
+      fi
+    else
+      psvar[5]=""
+    fi
+    unset _one_monokai_cmd_start
+  else
+    psvar[5]=""
+  fi
+
+  if (( ${+_one_monokai_show_rprompt} && _one_monokai_show_rprompt )) && (( ${+_one_monokai_show_venv} && _one_monokai_show_venv )); then
+    if [[ -n "${VIRTUAL_ENV:-}" ]]; then
+      psvar[6]="${VIRTUAL_ENV:t}"
+    elif [[ -n "${CONDA_DEFAULT_ENV:-}" ]]; then
+      psvar[6]="$CONDA_DEFAULT_ENV"
+    else
+      psvar[6]=""
+    fi
+  else
+    psvar[6]=""
+  fi
+}
+
+prompt_one-monokai_cleanup() {
+  emulate -L zsh
+
+  autoload -Uz add-zsh-hook
+  add-zsh-hook -d precmd prompt_one-monokai_precmd 2>/dev/null || true
+  add-zsh-hook -d preexec prompt_one-monokai_preexec 2>/dev/null || true
+
+  psvar=()
+  PROMPT=''
+  RPROMPT=''
+
+  unset _one_monokai_symbol \
+        _one_monokai_ascii \
+        _one_monokai_use_color \
+        _one_monokai_git_dirty \
+        _one_monokai_show_rprompt \
+        _one_monokai_duration_threshold \
+        _one_monokai_show_venv \
+        _one_monokai_cmd_start
+
+  unfunction _one_monokai_format_duration \
+             prompt_one-monokai_precmd \
+             prompt_one-monokai_preexec \
+             prompt_one-monokai_help \
+             prompt_one-monokai_cleanup \
+             prompt_one-monokai_setup 2>/dev/null || true
+
+  autoload -Uz prompt_one-monokai_setup 2>/dev/null || true
+}
+
+prompt_one-monokai_setup() {
+  emulate -L zsh
+
+  # Avoid PROMPT_SUBST; dynamic segments are passed safely via psvar (%1v-%7v).
+  prompt_opts=(cr percent sp)
+
+  autoload -Uz add-zsh-hook vcs_info
+
+  if [[ "${TERM:-}" == "dumb" ]]; then
+    add-zsh-hook -d precmd prompt_one-monokai_precmd 2>/dev/null || true
+    add-zsh-hook -d preexec prompt_one-monokai_preexec 2>/dev/null || true
+    psvar=()
+    PROMPT='%~ > '
+    RPROMPT=''
+    if (( $+functions[prompt_cleanup] )); then
+      prompt_cleanup prompt_one-monokai_cleanup
+    fi
+    return 0
+  fi
+
+  zmodload zsh/datetime 2>/dev/null || true
+
+  local locale="${LC_ALL:-${LC_CTYPE:-${LANG:-}}}"
+  typeset -g _one_monokai_ascii=0
+  if zstyle -t ':prompt:one-monokai:*' ascii-only || [[ "${(U)locale}" != *(UTF-8|UTF8)* ]]; then
+    _one_monokai_ascii=1
+  fi
+
+  typeset -g _one_monokai_symbol
+  if (( _one_monokai_ascii )); then
+    _one_monokai_symbol='>'
+  else
+    zstyle -s ':prompt:one-monokai:*' symbol _one_monokai_symbol || _one_monokai_symbol='❯'
+  fi
+
+  local depth_raw
+  local -i dir_depth=3
+  if zstyle -s ':prompt:one-monokai:*' dir-truncate-depth depth_raw && [[ "$depth_raw" == <-> ]]; then
+    dir_depth=$depth_raw
+  fi
+
+  local ellipsis='…'
+  (( _one_monokai_ascii )) && ellipsis='...'
+
+  local path_fmt='%~'
+  if (( dir_depth > 0 )); then
+    path_fmt="%($(( dir_depth + 1 ))~|${ellipsis}/%${dir_depth}~|%~)"
+  fi
+
+  typeset -g _one_monokai_git_dirty=1
+  zstyle -T ':prompt:one-monokai:*' git-dirty || _one_monokai_git_dirty=0
+
+  typeset -g _one_monokai_show_rprompt=1
+  zstyle -T ':prompt:one-monokai:*' show-rprompt || _one_monokai_show_rprompt=0
+
+  local threshold_raw
+  typeset -g _one_monokai_duration_threshold=3
+  if zstyle -s ':prompt:one-monokai:*' cmd-duration-threshold threshold_raw && [[ "$threshold_raw" == <-> || "$threshold_raw" == <->.<-> ]]; then
+    _one_monokai_duration_threshold="$threshold_raw"
+  fi
+
+  typeset -g _one_monokai_show_venv=1
+  zstyle -T ':prompt:one-monokai:*' show-venv || _one_monokai_show_venv=0
+
+  typeset -g _one_monokai_use_color=1
+  if [[ -n "${NO_COLOR:-}" ]]; then
+    _one_monokai_use_color=0
+  elif zmodload zsh/terminfo 2>/dev/null && (( ${terminfo[colors]:-0} < 8 )); then
+    _one_monokai_use_color=0
+  fi
+
+  zstyle ':vcs_info:*' enable git
+  zstyle ':vcs_info:*' max-exports 4
+  zstyle ':vcs_info:git:*' stagedstr '+'
+  zstyle ':vcs_info:git:*' unstagedstr '*'
+  zstyle ':vcs_info:git:*' formats '%b' '%c' '%u'
+  zstyle ':vcs_info:git:*' actionformats '%b' '%c' '%u' '%a'
+  if (( _one_monokai_git_dirty )); then
+    zstyle ':vcs_info:git:*' check-for-changes true
+  else
+    zstyle ':vcs_info:git:*' check-for-changes false
+  fi
+
+  if (( _one_monokai_use_color )); then
+    PROMPT="%(1V.%F{6}%1v%f .)%F{4}${path_fmt}%f%(2V. %F{5}%2v%f.)%(7V.%F{8}|%f%F{3}%7v%f.)%(3V. %F{2}%3v%f%(4V.%F{1}%4v%f.).%(4V. %F{1}%4v%f.)) %(?.%F{2}.%F{1})${_one_monokai_symbol}%f "
+    if (( _one_monokai_show_rprompt )); then
+      RPROMPT='%(6V.%F{3}(%6v)%f.)%(5V.%(6V. .)%F{8}%5v%f.)'
+    else
+      RPROMPT=''
+    fi
+  else
+    PROMPT="%(1V.%1v .)${path_fmt}%(2V. %2v.)%(7V.|%7v.)%(3V. %3v%(4V.%4v.).%(4V. %4v.)) ${_one_monokai_symbol} "
+    if (( _one_monokai_show_rprompt )); then
+      RPROMPT='%(6V.(%6v).)%(5V.%(6V. .)%5v.)'
+    else
+      RPROMPT=''
+    fi
+  fi
+
+  add-zsh-hook precmd prompt_one-monokai_precmd
+  add-zsh-hook preexec prompt_one-monokai_preexec
+
+  if (( $+functions[prompt_cleanup] )); then
+    prompt_cleanup prompt_one-monokai_cleanup
+  fi
+}
+
+prompt_one-monokai_setup "$@"

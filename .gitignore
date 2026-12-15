@@ -1,0 +1,9 @@
+.DS_Store
+*.pyc
+__pycache__/
+.pytest_cache/
+.swiftpm/
+*.swp
+*~
+.ruff_cache/
+dist/

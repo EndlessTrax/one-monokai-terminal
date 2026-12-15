@@ -1,0 +1,153 @@
+name: Deploy
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    outputs:
+      tarball_sha256: ${{ steps.package.outputs.tarball_sha256 }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Verify tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "Error: Tagged commit $(git rev-parse HEAD) (${GITHUB_REF_NAME}) is not on main." >&2
+            exit 1
+          fi
+
+      - name: Build Terminal.app profile
+        run: |
+          swift scripts/build-terminal.swift \
+            --palette palette/one-monokai.json \
+            --output terminal/OneMonokai.terminal
+          plutil -lint terminal/OneMonokai.terminal
+
+      - name: Verify release build
+        run: |
+          python3 -m unittest discover -s tests -v
+          ./tests/test_zsh_prompt.zsh
+
+      - name: Package release assets
+        id: package
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          bundle="one-monokai-terminal-${tag}"
+          stage_dir="dist/stage/${bundle}"
+
+          rm -rf dist
+          mkdir -p \
+            "${stage_dir}/palette" \
+            "${stage_dir}/scripts" \
+            "${stage_dir}/terminal" \
+            "${stage_dir}/zsh"
+
+          cp -p LICENSE README.md one-monokai.plugin.zsh one-monokai.zsh-theme "${stage_dir}/"
+          cp -p palette/one-monokai.json "${stage_dir}/palette/"
+          cp -p terminal/OneMonokai.terminal "${stage_dir}/terminal/"
+          cp -p scripts/preview.zsh "${stage_dir}/scripts/"
+          cp -Rp zsh/functions zsh/extras "${stage_dir}/zsh/"
+
+          cp -p terminal/OneMonokai.terminal dist/OneMonokai.terminal
+          COPYFILE_DISABLE=1 tar -C dist/stage -czf "dist/${bundle}.tar.gz" "${bundle}"
+          (
+            cd dist
+            shasum -a 256 OneMonokai.terminal "${bundle}.tar.gz" > SHA256SUMS.txt
+          )
+          tarball_sha256=$(shasum -a 256 "dist/${bundle}.tar.gz" | awk '{print $1}')
+          printf 'tarball_sha256=%s\n' "$tarball_sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          release_args=(
+            "$tag"
+            "dist/OneMonokai.terminal"
+            "dist/one-monokai-terminal-${tag}.tar.gz"
+            "dist/SHA256SUMS.txt"
+            --title "$tag"
+            --verify-tag
+            --generate-notes
+          )
+          if [[ "$tag" == *-* ]]; then
+            release_args+=(--prerelease)
+          fi
+          gh release create "${release_args[@]}"
+
+  update-homebrew-tap:
+    needs: release
+    if: ${{ github.repository == 'EndlessTrax/one-monokai-terminal' && !contains(github.ref_name, '-') }}
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Verify HOMEBREW_TAP_TOKEN secret is configured
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "Error: HOMEBREW_TAP_TOKEN secret is not set. Create a fine-grained PAT with Contents read/write access on EndlessTrax/homebrew-tap and add it as a repository secret." >&2
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Check out Homebrew tap
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: EndlessTrax/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Update Homebrew formula
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_REPO: ${{ github.repository }}
+          TARBALL_SHA256: ${{ needs.release.outputs.tarball_sha256 }}
+        run: |
+          mkdir -p tap/Formula
+          python3 repo/scripts/render-homebrew-formula.py \
+            --tag "${RELEASE_TAG}" \
+            --sha256 "${TARBALL_SHA256}" \
+            --repo "${RELEASE_REPO}" \
+            --output tap/Formula/one-monokai-terminal.rb
+          ruby -c tap/Formula/one-monokai-terminal.rb
+
+      - name: Commit and push formula update
+        working-directory: tap
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/one-monokai-terminal.rb
+          if git diff --cached --quiet; then
+            echo "Formula is already up to date."
+            exit 0
+          fi
+          git commit -m "one-monokai-terminal ${RELEASE_TAG#v}"
+          git push
