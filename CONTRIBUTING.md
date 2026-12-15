@@ -36,12 +36,12 @@ python3 -m unittest discover -s tests -v
 
 ## Releasing & Homebrew Tap
 
-Stable tags (`vX.Y.Z`) pushed on `main` trigger [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) to build and publish the GitHub Release and automatically update `Formula/one-monokai-terminal.rb` in [`EndlessTrax/homebrew-tap`](https://github.com/EndlessTrax/homebrew-tap).
+Stable tags (`vX.Y.Z`) pushed on `main` trigger [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) to build and publish the GitHub Release and open a pull request updating `Formula/one-monokai-terminal.rb` in [`EndlessTrax/homebrew-tap`](https://github.com/EndlessTrax/homebrew-tap) for review.
 
 ### One-Time Tap Setup
 
-1. Ensure `EndlessTrax/homebrew-tap` exists on GitHub with an initial commit on its default branch.
-2. Create a fine-grained GitHub Personal Access Token with **Contents: Read and write** permission scoped to `EndlessTrax/homebrew-tap`.
+1. Ensure `EndlessTrax/homebrew-tap` exists on GitHub with an initial commit on `main`.
+2. Create a fine-grained GitHub Personal Access Token with **Contents: Read and write** and **Pull requests: Read and write** permissions scoped to `EndlessTrax/homebrew-tap`.
 3. Save that token as the `HOMEBREW_TAP_TOKEN` repository secret in `EndlessTrax/one-monokai-terminal`.
 
 ### Manual Formula Rendering
