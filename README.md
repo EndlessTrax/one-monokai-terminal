@@ -47,6 +47,7 @@ Derived from [`azemoh/vscode-one-monokai`](https://github.com/azemoh/vscode-one-
 | `7` / `15` | White | `#d7dae0` | Bright White | `#d7dae0` |
 
 **Two intentional readability adaptations from upstream `vscode-one-monokai`:**
+
 1. **`ANSIBlueColor` & `ANSIBrightBlueColor` (`#61afef`):** Uses One Monokai's signature editor blue (`~6.2:1` contrast) rather than upstream's darker `terminal.ansiBlue` (`#528bff`).
 2. **`ANSIBrightMagentaColor` (`#c678dd`):** Replaces upstream's `#7e0097` (`~1.7:1` contrast against `#282c34`) for WCAG AA readability.
 
@@ -139,6 +140,7 @@ Then set `ZSH_THEME="one-monokai"` in `~/.zshrc`.
 - **Antidote** (`~/.zsh_plugins.txt`): `EndlessTrax/one-monokai-terminal`
 - **Zinit**: `zinit light EndlessTrax/one-monokai-terminal`
 - **Sheldon** (`~/.config/sheldon/plugins.toml`):
+
   ```toml
   [plugins.one-monokai]
   github = "EndlessTrax/one-monokai-terminal"
@@ -152,12 +154,15 @@ Then set `ZSH_THEME="one-monokai"` in `~/.zshrc`.
 
 - **BSD `LSCOLORS`, GNU `LS_COLORS`, and Zsh Completion Colors:**
   Automatically loaded by `one-monokai.plugin.zsh` and `one-monokai.zsh-theme`. To opt out:
+
   ```zsh
   zstyle ':prompt:one-monokai:*' lscolors false
   ```
+
   *(If you use native `promptinit` and want `lscolors`, source `$(brew --prefix)/share/one-monokai-terminal/zsh/extras/lscolors.zsh` or `~/.local/share/one-monokai-terminal/zsh/extras/lscolors.zsh`.)*
 
 - **`zsh-syntax-highlighting` & `zsh-autosuggestions` Presets:**
+
   ```zsh
   # Homebrew
   source "$(brew --prefix)/share/one-monokai-terminal/zsh/extras/syntax-highlighting.zsh"
@@ -209,6 +214,7 @@ zsh "$(brew --prefix)/share/one-monokai-terminal/scripts/preview.zsh"
 
 1. Remove the `one-monokai` lines from `${ZDOTDIR:-$HOME}/.zshrc`.
 2. Uninstall the package or clone:
+
    ```sh
    # Homebrew
    brew uninstall one-monokai-terminal
@@ -216,6 +222,7 @@ zsh "$(brew --prefix)/share/one-monokai-terminal/scripts/preview.zsh"
    # Manual clone
    rm -rf ~/.local/share/one-monokai-terminal
    ```
+
 3. Optionally switch your default profile and delete **One Monokai** in **Terminal → Settings → Profiles**.
 
 ---

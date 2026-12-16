@@ -1,0 +1,15 @@
+globs:
+  - "**/*.md"
+  - ".github/**/*.md"
+
+gitignore: true
+
+config:
+  default: true
+  MD013: false
+  MD033:
+    allowed_elements:
+      - br
+      - code
+      - details
+      - summary

@@ -139,6 +139,7 @@ Relative luminance and contrast ratios against the primary background `#282c34` 
 | **Upstream Bright Magenta** | **`#7e0097`** | **~1.7 : 1** | **FAIL** | Virtually illegible on `#282c34` *(replaced by `#c678dd`)* |
 
 **Design Decision on Bright Magenta:** Upstream `vscode-one-monokai` sets `terminal.ansiBrightMagenta` to `#7e0097`, which yields ~1.7:1 contrast against `#282c34` and makes tools that emit bold/bright magenta (such as `git diff`, `npm`, `pytest`, and `ls`) nearly unreadable.
+
 - **v1 Behavior:** Maps `ANSIBrightMagentaColor` to `#c678dd` (~5.0:1 contrast), matching `ANSIMagentaColor` just as upstream already unifies Green/Yellow/Blue/Cyan/White across normal and bright slots.
 
 ---
@@ -149,7 +150,7 @@ Relative luminance and contrast ratios against the primary background `#282c34` 
 | :--- | :--- | :--- |
 | **FR-1** | **Reproducible `.terminal` Profile Generation** | `scripts/build-terminal.swift` reads `palette/one-monokai.json` and emits `terminal/OneMonokai.terminal` as an XML plist with `NSKeyedArchiver`-encoded sRGB `NSColor` blobs. Zero external dependencies beyond macOS system Swift (`Foundation`, `AppKit`). Supports `--palette <path>` and `--output <path>`. |
 | **FR-2** | **Complete `Terminal.app` Profile Settings** | Generated profile includes all 21 color keys, `name = "One Monokai"`, `type = "Window Settings"`, `ProfileCurrentVersion = 2.07`, `TerminalType = "xterm-256color"`, `FontAntialias = true`, `UseBrightBold = false`, `DynamicANSIForegroundColors = false`, `columnCount = 110`, `rowCount = 32`, and `shellExitAction = 1`. The `Font` key is intentionally **omitted** in v1 so importing the profile preserves the user's existing `Terminal.app` font and size (future enhancement). |
-| **FR-3** | **Native Zsh Prompt Theme (`one-monokai`)** | Built using Zsh 5.8+ builtins (`autoload -Uz vcs_info add-zsh-hook zsh/datetime`). Displays:<br>• **SSH / Root Context:** `user@host` in Cyan (`%F{6}`), shown only when `$SSH_CONNECTION` is non-empty or `EUID == 0`.<br>• **Smart Directory Path:** Truncated working directory `%(4~|…/%3~|%~)` in Blue (`%F{4}`).<br>• **Git Segment (`vcs_info`):** Current branch in Magenta (`%F{5}`), staged (`+` in Green `%F{2}`), unstaged (`*` in Red `%F{1}`), and repository action state (`merge`, `rebase`, etc. in Yellow `%F{3}`).<br>• **Exit-Code Prompt Glyph:** `❯` (automatic ASCII fallback `>` on non-UTF-8 locales / `TERM=dumb`, or via `zstyle`), Green (`%F{2}`) on exit code `0`, Red (`%F{1}`) on non-zero.<br>• **Right Prompt (`RPROMPT`, optional):** Execution duration when `>= threshold` (default `3s`) in Bright Black (`%F{8}`), plus optional active Python/Node/venv indicator in Yellow (`%F{3}`). |
+| **FR-3** | **Native Zsh Prompt Theme (`one-monokai`)** | Built using Zsh 5.8+ builtins (`autoload -Uz vcs_info add-zsh-hook zsh/datetime`). Displays:<br>• **SSH / Root Context:** `user@host` in Cyan (`%F{6}`), shown only when `$SSH_CONNECTION` is non-empty or `EUID == 0`.<br>• **Smart Directory Path:** <code>%(4~&#124;…/%3~&#124;%~)</code> in Blue (`%F{4}`).<br>• **Git Segment (`vcs_info`):** Current branch in Magenta (`%F{5}`), staged (`+` in Green `%F{2}`), unstaged (`*` in Red `%F{1}`), and repository action state (`merge`, `rebase`, etc. in Yellow `%F{3}`).<br>• **Exit-Code Prompt Glyph:** `❯` (automatic ASCII fallback `>` on non-UTF-8 locales / `TERM=dumb`, or via `zstyle`), Green (`%F{2}`) on exit code `0`, Red (`%F{1}`) on non-zero.<br>• **Right Prompt (`RPROMPT`, optional):** Execution duration when `>= threshold` (default `3s`) in Bright Black (`%F{8}`), plus optional active Python/Node/venv indicator in Yellow (`%F{3}`). |
 | **FR-4** | **Shell Ecosystem Color Harmony** | • Enables `CLICOLOR=1` and exports a 22-char BSD `LSCOLORS` tailored to macOS `/bin/ls` using the One Monokai ANSI-16 slots.<br>• Exports matching GNU `LS_COLORS` (if `gls`/GNU tools are used) and configures `zstyle ':completion:*' list-colors` so Zsh tab-completion matches `ls`.<br>• Provides opt-in `zsh/extras/syntax-highlighting.zsh` configuring `ZSH_HIGHLIGHT_STYLES` and `ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=8"` aligned with One Monokai `tokenColors`. |
 | **FR-5** | **Graceful Degradation & Accessibility** | Honors [`NO_COLOR`](https://no-color.org/) (when non-empty, disables all color escapes), `TERM=dumb` (minimal plain prompt without ANSI codes or hooks), terminals reporting `< 8` colors (`$terminfo[colors]`), and non-UTF-8 locales (automatically falling back from `❯` / `…` to ASCII `>` / `...`). |
 | **FR-6** | **Native `zstyle` Configuration API** | All user customization is configured declaratively via `zstyle ':prompt:one-monokai:*' <key> <value>` (e.g., `symbol`, `ascii-only`, `git-dirty`, `cmd-duration-threshold`, `dir-truncate-depth`, `show-rprompt`, `show-venv`), avoiding fragile global env-var pollution. |
@@ -183,10 +184,12 @@ Relative luminance and contrast ratios against the primary background `#282c34` 
    - Implement `prompt_one-monokai_cleanup` per `promptinit` conventions to deregister hooks (`add-zsh-hook -d`) and unset theme state (`PROMPT`, `RPROMPT`, `psvar` slots, `_one_monokai_*` vars/functions) when switching themes.
 5. **Zsh Plugin Standard `$ZERO` Handling:**
    - Entrypoints (`one-monokai.plugin.zsh`, `one-monokai.zsh-theme`) resolve their directory using the [Zsh Plugin Standard](https://zdharma-continuum.github.io/Zsh-100-Commits-Club/Zsh-Plugin-Standard.html) idiom:
+
      ```zsh
      0="${ZERO:-${${0:#$ZSH_ARGZERO}:-${(%):-%N}}}"
      0="${${(M)0:#/*}:-$PWD/$0}"
      ```
+
      This guarantees symlink-safe, plugin-manager-safe path resolution without spawning external `dirname`/`readlink` processes.
 6. **Pure Zsh & Safe Builtins:**
    - Zero subprocesses (`sed`, `awk`, `tr`, `tput`) inside prompt hooks. Use Zsh parameter expansion flags, `zsh/datetime` (`$EPOCHREALTIME`), and `print -r --` instead of `echo`.
@@ -277,9 +280,11 @@ Users who prefer pure `promptinit` simply add `<repo>/zsh/functions` to `$fpath`
 
 - **Input:** `palette/one-monokai.json`
 - **CLI Interface:**
+
   ```text
   swift scripts/build-terminal.swift [--palette palette/one-monokai.json] [--output terminal/OneMonokai.terminal]
   ```
+
 - **Color Serialization:**
   - Parse `#RRGGBB` into normalized `CGFloat` values (`component / 255.0`).
   - Instantiate `NSColor(srgbRed: r, green: g, blue: b, alpha: 1.0)`.
@@ -304,33 +309,43 @@ Users who prefer pure `promptinit` simply add `<repo>/zsh/functions` to `$fpath`
 #### Visual Layout Mockups
 
 1. **Normal Directory:**
+
    ```text
    ~/code/one-monokai-terminal ❯
    ```
+
    *(Blue path, Green `❯`)*
 
 2. **Git Repository (Clean):**
+
    ```text
    ~/code/one-monokai-terminal main ❯
    ```
+
    *(Blue path, Magenta `main`, Green `❯`)*
 
 3. **Git Repository (Staged + Unstaged Changes):**
+
    ```text
    ~/code/one-monokai-terminal main +* ❯
    ```
+
    *(Blue path, Magenta `main`, Green `+`, Red `*`, Green `❯`)*
 
 4. **Non-Zero Exit Code & Slow Command (`>= 3s`) + Virtualenv:**
+
    ```text
    ~/code/one-monokai-terminal main * ❯                           (venv) 12.4s
    ```
+
    *(Red `❯` on left; Yellow `(venv)` and Bright-Black `12.4s` on right)*
 
 5. **SSH Session or Root:**
+
    ```text
    user@host ~/code/one-monokai-terminal main ❯
    ```
+
    *(Cyan `user@host`, Blue path, Magenta `main`, Green `❯`)*
 
 #### `psvar` Slot Allocation
@@ -365,6 +380,7 @@ Exit status uses Zsh's native conditional ternary escape: `%(?.%F{2}.%F{1})${_on
 #### Cleanup Contract
 
 `prompt_one-monokai_cleanup` must:
+
 1. Remove `prompt_one-monokai_precmd` and `prompt_one-monokai_preexec` via `add-zsh-hook -d`.
 2. Reset `PROMPT`, `RPROMPT`, and `psvar=()`.
 3. Unset all `_one_monokai_*` variables and `unfunction` all `_one_monokai_*` and `prompt_one-monokai_*` helpers (restoring `autoload -Uz prompt_one-monokai_setup`).
