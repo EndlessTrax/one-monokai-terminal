@@ -1,6 +1,6 @@
 # Contributing to one-monokai-terminal
 
-Contributions are welcome! Please follow the guidelines below so the repository stays fast, dependency-free, and compatible with stock macOS `Terminal.app` and `zsh`.
+Contributions are welcome! Please review this guide alongside [AGENTS.md](AGENTS.md) and [SECURITY.md](SECURITY.md) before opening a pull request so the repository stays fast, dependency-free, and compatible with stock macOS `Terminal.app` and `zsh`.
 
 ## Single Source of Truth
 

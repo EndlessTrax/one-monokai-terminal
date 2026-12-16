@@ -245,7 +245,7 @@ python3 -m unittest discover -s tests -v
 ./tests/test_zsh_prompt.zsh
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/DESIGN_AND_REQUIREMENTS.md](docs/DESIGN_AND_REQUIREMENTS.md) for architecture and coding conventions.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md), [SECURITY.md](SECURITY.md), and [docs/DESIGN_AND_REQUIREMENTS.md](docs/DESIGN_AND_REQUIREMENTS.md) for architecture, coding conventions, governance, and security policy.
 
 ---
 
