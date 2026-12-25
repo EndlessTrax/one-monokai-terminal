@@ -208,6 +208,133 @@ class HomebrewFormulaTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.validate_url("https://example.com/a\x00b.tar.gz")
 
+    def test_invalid_repo_inputs_rejected(self) -> None:
+        valid_sha = "0" * 64
+        invalid_repos = [
+            # Path traversal / dot segments
+            "../..",
+            "./repo",
+            "../repo",
+            "owner/.",
+            "owner/..",
+            "./.",
+            "./..",
+            # Invalid GitHub owners
+            "-owner/repo",
+            "owner-/repo",
+            "own--er/repo",
+            ".owner/repo",
+            "owner./repo",
+            "own.er/repo",
+            "own_er/repo",
+            f"{'a' * 40}/repo",
+            # Malformed / oversized slugs
+            "",
+            "owner",
+            "owner/",
+            "/repo",
+            "owner/repo/extra",
+            "owner/repo\n",
+            f"owner/{'a' * 101}",
+        ]
+
+        for bad_repo in invalid_repos:
+            with self.subTest(repo=bad_repo):
+                result = run_renderer(
+                    "--tag",
+                    "v1.0.0",
+                    "--sha256",
+                    valid_sha,
+                    f"--repo={bad_repo}",
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("Error:", result.stderr)
+
+    def test_valid_repo_slugs_accepted(self) -> None:
+        valid_sha = "0" * 64
+        valid_repos = [
+            "EndlessTrax/one-monokai-terminal",
+            "a/b",
+            "my-org-1/user.github.io",
+            "my-org/.github",
+            "org/repo..name",
+        ]
+
+        for valid_repo in valid_repos:
+            with self.subTest(repo=valid_repo):
+                result = run_renderer(
+                    "--tag",
+                    "v1.0.0",
+                    "--sha256",
+                    valid_sha,
+                    "--repo",
+                    valid_repo,
+                )
+                self.assertEqual(result.returncode, 0, msg=result.stderr)
+                self.assertIn(
+                    f'homepage "https://github.com/{valid_repo}"',
+                    result.stdout,
+                )
+
+    def test_render_single_pass_placeholder_collision_safety(self) -> None:
+        sha_a = "a" * 64
+        custom_url = "https://example.com/releases/__SHA256__/pkg.tar.gz"
+        res_custom = run_renderer(
+            "--tag",
+            "v1.2.3",
+            "--repo",
+            "org/__URL__",
+            "--url",
+            custom_url,
+            "--sha256",
+            sha_a,
+        )
+        self.assertEqual(res_custom.returncode, 0, msg=res_custom.stderr)
+        self.assertIn('homepage "https://github.com/org/__URL__"', res_custom.stdout)
+        self.assertIn(f'url "{custom_url}"', res_custom.stdout)
+        self.assertIn(f'sha256 "{sha_a}"', res_custom.stdout)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            formula_file = Path(tmpdir) / "one-monokai-terminal.rb"
+            formula_file.write_text(res_custom.stdout, encoding="utf-8")
+            ruby_check = run_ruby_syntax_check(formula_file)
+            self.assertEqual(
+                ruby_check.returncode,
+                0,
+                msg=ruby_check.stderr or ruby_check.stdout,
+            )
+
+        sha_b = "b" * 64
+        res_default = run_renderer(
+            "--tag",
+            "v1.2.3",
+            "--repo",
+            "org/__SHA256__",
+            "--sha256",
+            sha_b,
+        )
+        self.assertEqual(res_default.returncode, 0, msg=res_default.stderr)
+        self.assertIn(
+            'homepage "https://github.com/org/__SHA256__"',
+            res_default.stdout,
+        )
+        self.assertIn(
+            'url "https://github.com/org/__SHA256__/releases/download/v1.2.3/one-monokai-terminal-v1.2.3.tar.gz"',
+            res_default.stdout,
+        )
+        self.assertIn(f'sha256 "{sha_b}"', res_default.stdout)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            formula_file = Path(tmpdir) / "one-monokai-terminal.rb"
+            formula_file.write_text(res_default.stdout, encoding="utf-8")
+            ruby_check = run_ruby_syntax_check(formula_file)
+            self.assertEqual(
+                ruby_check.returncode,
+                0,
+                msg=ruby_check.stderr or ruby_check.stdout,
+            )
+
     def test_checked_in_formula_matches_generator_and_ruby_syntax(self) -> None:
         palette = json.loads(PALETTE_PATH.read_text(encoding="utf-8"))
         version = palette["version"]
