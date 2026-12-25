@@ -8,6 +8,7 @@ import hashlib
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DEFAULT_REPO = "EndlessTrax/one-monokai-terminal"
 PLACEHOLDER_SHA256 = "REPLACE_WITH_RELEASE_TARBALL_SHA256"
@@ -15,6 +16,9 @@ PLACEHOLDER_SHA256 = "REPLACE_WITH_RELEASE_TARBALL_SHA256"
 TAG_PATTERN = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?\Z")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}\Z")
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
+# Strict RFC 3986 URI character allowlist excluding Ruby-unsafe characters
+# ('#', "'", '"', '\\', '`', '{', '}'), whitespace, control chars, and non-ASCII.
+URL_ALLOWED_PATTERN = re.compile(r"^[A-Za-z0-9._~:/?\[\]@!$&()*+,;=%-]+\Z")
 
 FORMULA_TEMPLATE = r"""class OneMonokaiTerminal < Formula
   desc "Color profile for macOS Terminal.app and native Zsh prompt theme"
@@ -87,11 +91,38 @@ def validate_repo(repo: str) -> str:
 
 
 def validate_url(url: str) -> str:
-    """Validate an explicit formula tarball URL against injection characters."""
-    if not url or any(ch.isspace() for ch in url) or '"' in url or "'" in url:
+    """Validate an explicit formula tarball URL for HTTPS and Ruby string safety."""
+    if not url or not URL_ALLOWED_PATTERN.match(url):
         raise ValueError(
-            f"Invalid --url {url!r}; URL must be non-empty without whitespace or quotes"
+            f"Invalid --url {url!r}; URL must use only safe RFC 3986 ASCII characters "
+            "without whitespace, control characters, quotes, or Ruby interpolation/escape characters"
         )
+
+    try:
+        parsed = urlsplit(url)
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid --url {url!r}; malformed URL: {exc}") from exc
+
+    if parsed.scheme != "https":
+        raise ValueError(
+            f"Invalid --url {url!r}; URL must use the https:// scheme"
+        )
+
+    if (
+        parsed.username is not None
+        or parsed.password is not None
+        or "@" in parsed.netloc
+    ):
+        raise ValueError(
+            f"Invalid --url {url!r}; URL must not contain embedded credentials"
+        )
+
+    if not parsed.netloc or not parsed.hostname:
+        raise ValueError(
+            f"Invalid --url {url!r}; URL must include a non-empty hostname"
+        )
+
     return url
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -101,6 +102,111 @@ class HomebrewFormulaTests(unittest.TestCase):
             with self.subTest(args=args):
                 result = run_renderer(*args)
                 self.assertNotEqual(result.returncode, 0)
+
+    def test_render_with_custom_https_url_and_ruby_syntax(self) -> None:
+        digest = "a" * 64
+        valid_urls = [
+            "https://downloads.example.com/releases/v1.2.3/one-monokai-terminal-v1.2.3.tar.gz",
+            "https://mirror.example.com:8443/org/@team/one-monokai-terminal-v1.2.3.tar.gz?token=abc%3D&v=1",
+        ]
+
+        for custom_url in valid_urls:
+            with self.subTest(url=custom_url):
+                result = run_renderer(
+                    "--tag",
+                    "v1.2.3",
+                    "--sha256",
+                    digest,
+                    "--url",
+                    custom_url,
+                )
+                self.assertEqual(result.returncode, 0, msg=result.stderr)
+                self.assertIn(f'url "{custom_url}"', result.stdout)
+
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    formula_file = Path(tmpdir) / "one-monokai-terminal.rb"
+                    formula_file.write_text(result.stdout, encoding="utf-8")
+                    ruby_check = run_ruby_syntax_check(formula_file)
+                    self.assertEqual(
+                        ruby_check.returncode,
+                        0,
+                        msg=ruby_check.stderr or ruby_check.stdout,
+                    )
+
+    def test_invalid_url_inputs_rejected(self) -> None:
+        valid_sha = "0" * 64
+        invalid_urls = [
+            # Non-HTTPS / schemeless
+            "http://example.com/pkg.tar.gz",
+            "file:///etc/passwd",
+            "ftp://example.com/pkg.tar.gz",
+            "example.com/pkg.tar.gz",
+            "//example.com/pkg.tar.gz",
+            "https:example.com/pkg.tar.gz",
+            # Empty / missing host / malformed netloc or port
+            "",
+            "https:///pkg.tar.gz",
+            "https://:443/pkg.tar.gz",
+            "https://example.com:99999/pkg.tar.gz",
+            "https://example.com:abc/pkg.tar.gz",
+            "https://[::1/pkg.tar.gz",
+            # Embedded credentials
+            "https://user:pass@example.com/pkg.tar.gz",
+            "https://user@example.com/pkg.tar.gz",
+            "https://:pass@example.com/pkg.tar.gz",
+            "https://@example.com/pkg.tar.gz",
+            # Ruby interpolation & escape metacharacters
+            "https://example.com/#{system('id')}.tar.gz",
+            "https://example.com/#{1+1}.tar.gz",
+            "https://example.com/#$LOAD_PATH.tar.gz",
+            "https://example.com/#@ivar.tar.gz",
+            "https://example.com/pkg.tar.gz#fragment",
+            "https://example.com/{a}.tar.gz",
+            "https://example.com/a\\b.tar.gz",
+            "https://example.com/pkg.tar.gz\\",
+            "https://example.com/`id`.tar.gz",
+            'https://example.com/"bad',
+            "https://example.com/'bad'",
+            # Whitespace, control characters, and non-ASCII
+            "https://example.com/my pkg.tar.gz",
+            "https://example.com/pkg.tar.gz\t",
+            "https://example.com/pkg.tar.gz\n",
+            "https://example.com/pkg.tar.gz\r",
+            "https://example.com/pkg\x07.tar.gz",
+            "https://example.com/pkg\x1b[31m.tar.gz",
+            "https://example.com/pkg\x7f.tar.gz",
+            "https://example.com/caf\u00e9.tar.gz",
+        ]
+
+        for bad_url in invalid_urls:
+            with self.subTest(url=bad_url):
+                result = run_renderer(
+                    "--tag",
+                    "v1.0.0",
+                    "--sha256",
+                    valid_sha,
+                    "--url",
+                    bad_url,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Error:", result.stderr)
+
+    def test_validate_url_rejects_nul_byte(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "render_homebrew_formula", RENDER_SCRIPT
+        )
+        self.assertIsNotNone(spec)
+        if spec is None:
+            self.fail("Failed to create module spec for render-homebrew-formula.py")
+        self.assertIsNotNone(spec.loader)
+        if spec.loader is None:
+            self.fail("Module spec loader is None for render-homebrew-formula.py")
+
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        with self.assertRaises(ValueError):
+            module.validate_url("https://example.com/a\x00b.tar.gz")
 
     def test_checked_in_formula_matches_generator_and_ruby_syntax(self) -> None:
         palette = json.loads(PALETTE_PATH.read_text(encoding="utf-8"))
